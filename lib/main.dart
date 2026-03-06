@@ -1,167 +1,140 @@
 import 'package:flutter/material.dart';
+import 'dart:async';
 
-void main() {
-  runApp(const TravelHackerApp());
+void main() => runApp(const MaterialApp(
+  home: LoadingScreen(),
+  debugShowCheckedModeBanner: false,
+));
+
+class LoadingScreen extends StatefulWidget {
+  const LoadingScreen({super.key});
+
+  @override
+  State<LoadingScreen> createState() => _LoadingScreenState();
 }
 
-class TravelHackerApp extends StatelessWidget {
-  const TravelHackerApp({super.key});
+class _LoadingScreenState extends State<LoadingScreen> with SingleTickerProviderStateMixin {
+  late AnimationController _controller;
+  late Animation<double> _groomingAnimation;
+  late Animation<int> _percentageAnimation; // 퍼센트 숫자를 위한 애니메이션
+
+  @override
+  void initState() {
+    super.initState();
+
+    // 1. 전체 로딩 시간 (4초)
+    _controller = AnimationController(
+      duration: const Duration(milliseconds: 4000),
+      vsync: this,
+    );
+
+    // 2. 움직임 각도 줄이기 (0.12 -> 0.08로 더 부드럽게!)
+    _groomingAnimation = TweenSequence([
+      TweenSequenceItem(
+        tween: Tween(begin: 0.0, end: 0.08).chain(CurveTween(curve: Curves.easeOutQuart)),
+        weight: 30,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: 0.08, end: -0.08).chain(CurveTween(curve: Curves.easeInOutSine)),
+        weight: 40,
+      ),
+      TweenSequenceItem(
+        tween: Tween(begin: -0.08, end: 0.0).chain(CurveTween(curve: Curves.easeInQuart)),
+        weight: 30,
+      ),
+    ]).animate(_controller);
+
+    // 3. 퍼센트 숫자 애니메이션 (0부터 100까지)
+    _percentageAnimation = IntTween(begin: 0, end: 100).animate(
+      CurvedAnimation(parent: _controller, curve: Curves.linear),
+    );
+
+    _controller.forward();
+
+    // 로딩 완료 후 이동
+    _controller.addStatusListener((status) {
+      if (status == AnimationStatus.completed) {
+        Navigator.of(context).pushReplacement(
+          MaterialPageRoute(builder: (context) => const MapScreen()),
+        );
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    const mintColor = Color(0xFF3FE0C5);
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: Stack(
+        alignment: Alignment.center,
+        children: [
+          // [TRAVEL HACKER 로고]
+          Positioned(
+            top: 80,
+            child: Image.asset(
+              'assets/Travel_Hacker_Logo.png',
+              width: 800, // 너무 크면 화면 밖으로 나가서 250으로 다시 조정했어!
+              errorBuilder: (context, error, stackTrace) => const Icon(Icons.error, color: Colors.white),
+            ),
+          ),
 
-    return MaterialApp(
-      debugShowCheckedModeBanner: false,
-      title: 'Travel Hacker',
-      home: Scaffold(
-        backgroundColor: Colors.black,
-        body: SafeArea(
-          child: Stack(
-            children: [
-              // 가운데 타이틀
-              Center(
-                child: Text(
-                  'Travel Hacker',
-                  textAlign: TextAlign.center,
+          // [정지된 까망이 이미지] - 회전(Rotation) 기능을 뺐어!
+          Positioned(
+            bottom: -200, // 화면 하단에 크게 배치해서 시선이 위로 향하게 함
+            child: Image.asset(
+              'assets/loading_cat.png',
+              width: 350,
+              fit: BoxFit.contain,
+              errorBuilder: (context, error, stackTrace) => const Text("이미지 없음", style: TextStyle(color: Colors.white)),
+            ),
+          ),
+
+          // [로딩 퍼센트 숫자]
+          Positioned(
+            bottom: 300, // 고양이 머리 위쪽 적당한 위치
+            child: AnimatedBuilder(
+              animation: _percentageAnimation,
+              builder: (context, child) {
+                return Text(
+                  "${_percentageAnimation.value}%",
                   style: const TextStyle(
-                    color: mintColor,
-                    fontSize: 34,
-                    fontWeight: FontWeight.w800,
+                    color: Colors.white,
+                    fontSize: 18,
+                    fontWeight: FontWeight.bold,
                     letterSpacing: 2,
                   ),
-                ),
-              ),
-
-              // 하단 고양이
-              Align(
-                alignment: Alignment.bottomCenter,
-                child: Padding(
-                  padding: const EdgeInsets.only(bottom: 24),
-                  child: SizedBox(
-                    width: 260,
-                    height: 180,
-                    child: CustomPaint(
-                      painter: _CatFacePainter(),
-                    ),
-                  ),
-                ),
-              ),
-            ],
+                );
+              },
+            ),
           ),
-        ),
-      ),
-      theme: ThemeData(
-        useMaterial3: true,
-        fontFamily: 'Roboto',
-        colorScheme: ColorScheme.dark(
-          primary: mintColor,
-          secondary: mintColor,
-        ),
+        ],
       ),
     );
   }
 }
 
-class _CatFacePainter extends CustomPainter {
+class MapScreen extends StatelessWidget {
+  const MapScreen({super.key});
+
   @override
-  void paint(Canvas canvas, Size size) {
-    final headPaint = Paint()..color = Colors.black;
-    final earPaint = Paint()..color = Colors.black;
-    final eyeWhitePaint = Paint()..color = Colors.white;
-    final eyeIrisPaint = Paint()..color = const Color(0xFFFFD54F); // 노란 눈동자
-    final pupilPaint = Paint()..color = Colors.black;
-    final nosePaint = Paint()..color = Colors.white;
-    final whiskerPaint = Paint()
-      ..color = Colors.white
-      ..strokeWidth = 2
-      ..strokeCap = StrokeCap.round;
-
-    final width = size.width;
-    final height = size.height;
-
-    // 고양이 머리 (아래쪽에 숨겨진 큰 원 - 위쪽만 보이게)
-    final headRadius = width * 0.55;
-    final headCenter = Offset(width / 2, height);
-    canvas.drawCircle(headCenter, headRadius, headPaint);
-
-    // 귀
-    final leftEarPath = Path()
-      ..moveTo(width * 0.25, height * 0.35)
-      ..lineTo(width * 0.15, height * 0.80)
-      ..lineTo(width * 0.35, height * 0.80)
-      ..close();
-
-    final rightEarPath = Path()
-      ..moveTo(width * 0.75, height * 0.35)
-      ..lineTo(width * 0.65, height * 0.80)
-      ..lineTo(width * 0.85, height * 0.80)
-      ..close();
-
-    canvas.drawPath(leftEarPath, earPaint);
-    canvas.drawPath(rightEarPath, earPaint);
-
-    // 눈 (위쪽을 바라보는 느낌으로 동공을 위로 배치)
-    final eyeY = height * 0.55;
-    final eyeOffsetX = width * 0.16;
-    final leftEyeCenter = Offset(width / 2 - eyeOffsetX, eyeY);
-    final rightEyeCenter = Offset(width / 2 + eyeOffsetX, eyeY);
-
-    final eyeWhiteRadius = width * 0.09;
-    final eyeIrisRadius = width * 0.065;
-    final pupilRadius = width * 0.03;
-
-    // 눈 흰자
-    canvas.drawCircle(leftEyeCenter, eyeWhiteRadius, eyeWhitePaint);
-    canvas.drawCircle(rightEyeCenter, eyeWhiteRadius, eyeWhitePaint);
-
-    // 노란 홍채
-    canvas.drawCircle(leftEyeCenter, eyeIrisRadius, eyeIrisPaint);
-    canvas.drawCircle(rightEyeCenter, eyeIrisRadius, eyeIrisPaint);
-
-    // 위를 바라보는 동공 (조금 위로 올림)
-    final pupilOffsetY = -eyeIrisRadius * 0.4;
-    final leftPupilCenter =
-        Offset(leftEyeCenter.dx, leftEyeCenter.dy + pupilOffsetY);
-    final rightPupilCenter =
-        Offset(rightEyeCenter.dx, rightEyeCenter.dy + pupilOffsetY);
-
-    canvas.drawCircle(leftPupilCenter, pupilRadius, pupilPaint);
-    canvas.drawCircle(rightPupilCenter, pupilRadius, pupilPaint);
-
-    // 코
-    final noseCenter = Offset(width / 2, height * 0.70);
-    final nosePath = Path()
-      ..moveTo(noseCenter.dx, noseCenter.dy - 4)
-      ..lineTo(noseCenter.dx - 5, noseCenter.dy + 4)
-      ..lineTo(noseCenter.dx + 5, noseCenter.dy + 4)
-      ..close();
-    canvas.drawPath(nosePath, nosePaint);
-
-    // 수염
-    final whiskerY = height * 0.73;
-    canvas.drawLine(
-      Offset(width * 0.30, whiskerY),
-      Offset(width * 0.12, whiskerY - 4),
-      whiskerPaint,
-    );
-    canvas.drawLine(
-      Offset(width * 0.30, whiskerY + 8),
-      Offset(width * 0.10, whiskerY + 10),
-      whiskerPaint,
-    );
-    canvas.drawLine(
-      Offset(width * 0.70, whiskerY),
-      Offset(width * 0.88, whiskerY - 4),
-      whiskerPaint,
-    );
-    canvas.drawLine(
-      Offset(width * 0.70, whiskerY + 8),
-      Offset(width * 0.90, whiskerY + 10),
-      whiskerPaint,
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text("Travel Hacker Map", style: TextStyle(color: Colors.white)),
+        backgroundColor: Colors.black,
+      ),
+      body: const Center(
+        child: Text(
+          "📍 지도가 준비되었습니다!",
+          style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
+        ),
+      ),
     );
   }
-
-  @override
-  bool shouldRepaint(covariant CustomPainter oldDelegate) => false;
 }
